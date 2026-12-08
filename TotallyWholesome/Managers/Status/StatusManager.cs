@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using ABI_RC.Core;
 using ABI_RC.Core.InteractionSystem;
+using ABI_RC.Core.Networking.API.Responses;
 using ABI_RC.Core.Networking.IO.Instancing;
 using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
@@ -67,7 +68,7 @@ namespace TotallyWholesome.Managers.Status
             Patches.OnOverheadControllerStart += OnOverheadControllerStart;
             Patches.OnWorldLeave += OnWorldLeave;
             Patches.UserLeave += OnPlayerLeave;
-            Patches.OnWorldJoin += OnInstanceJoin;
+            Patches.OnPreConnectInstanceDetails += OnInstanceJoin;
             TWNetClient.OnTWNetAuthenticated += OnTWNetAuthenticated;
             QuickMenuAPI.OnMenuGenerated += _ =>
             {
@@ -100,13 +101,13 @@ namespace TotallyWholesome.Managers.Status
         }
         
         
-        private void OnInstanceJoin()
+        private void OnInstanceJoin(InstanceDetailsResponse details)
         {
-            var publicWorld = !Instances.IsInPrivateInstance();
-
-            if (publicWorld == _isPublicWorld) return;
-
-            _isPublicWorld = publicWorld;
+            var privacy = Instances.GetPrivacy(details.InstanceSettingPrivacy);
+            
+            _isPublicWorld = privacy is Instances.InstancePrivacyType.Public or Instances.InstancePrivacyType.FriendsOfFriends or Instances.InstancePrivacyType.GroupPublic or Instances.InstancePrivacyType.GroupPlus;
+            
+            Con.Debug($"Entering {privacy} world");
             
             if(Configuration.JSONConfig.HideInPublicWorlds)
                 SendStatusUpdate();

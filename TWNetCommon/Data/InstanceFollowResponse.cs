@@ -11,5 +11,10 @@ namespace TWNetCommon.Data
         public string UserID;
         [Key(2)]
         public string TargetInstanceHash;
+
+        public override string ToString()
+        {
+            return $"InstanceFollowResponse - [Key: {Key}, UserID: {UserID}, TargetInstanceHash: {TargetInstanceHash}]";
+        }
     }
 }

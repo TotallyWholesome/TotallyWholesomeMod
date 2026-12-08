@@ -1,11 +1,8 @@
 ﻿using System.Collections.Generic;
-using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
 using TotallyWholesome.Managers.Lead.LeadComponents;
 using TotallyWholesome.Objects;
 using TWNetCommon;
-using TWNetCommon.Data;
-using TWNetCommon.Data.ControlPackets;
 using TWNetCommon.Data.NestedObjects;
 using UnityEngine;
 
@@ -110,8 +107,18 @@ public class LeadPair
             return true;
         if (Pet != null && Equals(Pet, player))
             return true;
-        if (MasterID != null && MasterID == player.Uuid)
+        return IsPlayerInvolved(player.Uuid);
+    }
+
+    /// <summary>
+    /// Check if player in involved by UserID
+    /// </summary>
+    /// <param name="userId">UserID of target</param>
+    /// <returns>True if user is master or pet of this pair</returns>
+    public bool IsPlayerInvolved(string userId)
+    {
+        if (MasterID != null && MasterID == userId)
             return true;
-        return PetID != null && PetID == player.Uuid;
+        return PetID != null && PetID == userId;
     }
 }

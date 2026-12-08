@@ -752,9 +752,13 @@ namespace TotallyWholesome.Managers.Lead
 
         private void OnPlayerLeave(CVRPlayerEntity player)
         {
-            foreach (var pair in ActiveLeadPairs.Where(x => x.Value.PetID == player.Uuid).ToArray())
+            foreach (var pair in ActiveLeadPairs.Where(x => x.Value.IsPlayerInvolved(player.Uuid)).ToArray())
             {
-                ActiveLeadPairs.Remove(pair.Key);
+                Con.Debug($"Checking pair for deletion {pair.Key} {Instances.CurrentInstanceId == Instances.RequestedInstance}");
+                
+                //Check if we're joining a new instance, do not clear leadpairs!
+                if(Instances.CurrentInstanceId == Instances.RequestedInstance)
+                    ActiveLeadPairs.Remove(pair.Key);
                 OnLeadPairDestroyed?.Invoke(pair.Value);
 
                 if (MasterPair != null && pair.Value.Key == MasterPair.Key)

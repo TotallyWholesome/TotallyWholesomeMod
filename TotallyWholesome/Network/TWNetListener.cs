@@ -112,6 +112,7 @@ namespace TotallyWholesome.Network
         {
             try
             {
+                Con.Debug($"[RECV] - {packet}");
                 if(!packet.MasterRequest)
                     MasterRequestEvent?.Invoke(packet);
                 else
@@ -141,6 +142,7 @@ namespace TotallyWholesome.Network
         {
             try
             {
+                Con.Debug($"[RECV] - {arg1}");
                 TwTask.Run(TWNetClient.Instance.FollowMaster(arg1.FullInstanceID));
             }
             catch (Exception e)
@@ -256,6 +258,7 @@ namespace TotallyWholesome.Network
 
         public override void OnInstanceFollowResponse(InstanceFollowResponse packet, TWNetClient conn)
         {
+            Con.Debug($"[RECV] - {packet}");
             TWNetClient.Instance.OnInstanceFollowResponse(packet);
         }
 

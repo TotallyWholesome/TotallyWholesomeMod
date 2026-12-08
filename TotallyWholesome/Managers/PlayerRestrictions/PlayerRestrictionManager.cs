@@ -1,9 +1,8 @@
 ﻿using ABI_RC.Core;
-using ABI_RC.Core.Base;
 using ABI_RC.Core.EventSystem;
 using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
-using ABI_RC.Systems.IK.SubSystems;
+using ABI_RC.Systems.Communications;
 using ABI_RC.Systems.Movement;
 using TotallyWholesome.Managers.AvatarParams;
 using TotallyWholesome.Managers.Lead;
@@ -223,7 +222,7 @@ public class PlayerRestrictionManager : ITWManager
                 NotificationSystem.ClearNotification();
                 NotificationSystem.EnqueueNotification("Totally Wholesome", "You have been gagged!", 3f, TWAssets.MicrophoneOff);
                 if (!ConfigManager.Instance.IsActive(AccessType.EnableMuffledMode, LeadManager.Instance.MasterId))
-                    AudioManagement.SetMicrophoneActive(false);
+                    Comms_Manager.IsMicMuted = true;
 
                 Patches.IsForceMuted = true;
                 Patches.IsMuffled = ConfigManager.Instance.IsActive(AccessType.EnableMuffledMode, LeadManager.Instance.MasterId);

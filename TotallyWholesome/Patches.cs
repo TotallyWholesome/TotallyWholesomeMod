@@ -2,24 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using ABI_RC.Core.Base;
 using ABI_RC.Core.InteractionSystem;
+using ABI_RC.Core.Networking.API.Responses;
 using ABI_RC.Core.Networking.API.UserWebsocket;
+using ABI_RC.Core.Networking.Garrison;
 using ABI_RC.Core.Networking.IO.Instancing;
 using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
+using ABI_RC.Systems.Communications;
 using ABI_RC.Systems.GameEventSystem;
 using ABI_RC.Systems.IK.SubSystems;
 using ABI_RC.Systems.Movement;
 using ABI.CCK.Components;
 using HarmonyLib;
 using JetBrains.Annotations;
-using TotallyWholesome.Managers;
 using TotallyWholesome.Managers.ModCompatibility.CompatbilityReflections;
 using TotallyWholesome.Network;
 using TotallyWholesome.Notification;
 using WholesomeLoader;
-using Yggdrasil.Logging;
 
 namespace TotallyWholesome
 {
@@ -27,10 +27,8 @@ namespace TotallyWholesome
     {
         public static Action<OverheadController, List<IOverhead>> OnOverheadControllerStart;        
         public static Action OnUserLogin;
-        public static Action EarlyWorldJoin;
         public static Action<CVRPlayerEntity> UserJoin;
         public static Action<CVRPlayerEntity> UserLeave;
-        public static Action OnWorldJoin;
         public static Action OnWorldLeave;
         public static Action OnGameNetworkConnected;
         public static Action<string> OnAvatarInstantiated;
@@ -38,8 +36,7 @@ namespace TotallyWholesome
         public static Action OnChangingInstance;
         public static Action<CVRSpawnable> OnPropSpawned;
         public static Action<CVRSpawnable> OnPropDelete;
-        public static Action OnCalibrate;
-        public static Action<float> OnAvatarHeightUpdate;
+        public static Action<InstanceDetailsResponse> OnPreConnectInstanceDetails;
 
         public static bool IsForceMuted;
         public static bool IsMuffled;
@@ -68,11 +65,10 @@ namespace TotallyWholesome
             ApplyPatches(typeof(InstancesPatches));
             ApplyPatches(typeof(ViewManagerPatches));
             ApplyPatches(typeof(MicrophoneCapturePatch));
-            ApplyPatches(typeof(BBCCPatches));
             ApplyPatches(typeof(MovementSystemPatches));
             ApplyPatches(typeof(CVRSeatPatch));
             ApplyPatches(typeof(BodySystemPatch));
-            ApplyPatches(typeof(InstancesEarlyWorldJoinPatch));
+            ApplyPatches(typeof(PreJoinPatch));
 
             CVRGameEventSystem.Instance.OnConnected.AddListener((message) =>
             {
@@ -124,11 +120,6 @@ namespace TotallyWholesome
                     Con.Error("An error occured within OnGameNetworkConnected!");
                     Con.Error(e);
                 }
-            });
-
-            CVRGameEventSystem.Instance.OnConnected.AddListener(str =>
-            {
-                OnWorldJoin?.Invoke();
             });
 
             CVRGameEventSystem.Avatar.OnRemoteAvatarLoad.AddListener((entity, avatar) =>
@@ -204,25 +195,6 @@ namespace TotallyWholesome
         static void Postfix()
         {
             Patches.OnChangingInstance?.Invoke();
-        }
-    }
-
-    [HarmonyPatch(typeof(Instances))]
-    class InstancesEarlyWorldJoinPatch
-    {
-        [HarmonyPatch(nameof(Instances.RequestInstanceJoin))]
-        [HarmonyPrefix]
-        public static void RequestInstanceJoin()
-        {
-            try
-            {
-                Patches.EarlyWorldJoin?.Invoke();
-            }
-            catch (Exception e)
-            {
-                Con.Error("An error occured within EarlyWorldJoin!");
-                Con.Error(e);
-            }
         }
     }
 
@@ -334,16 +306,16 @@ namespace TotallyWholesome
         }
     }
 
-    [HarmonyPatch(typeof(AudioManagement))]
+    [HarmonyPatch(typeof(Comms_Manager))]
     class MicrophoneMutePatch
     {
-        [HarmonyPatch(nameof(AudioManagement.SetMicrophoneActive))]
+        [HarmonyPatch(nameof(Comms_Manager.IsMicMuted), MethodType.Setter)]
         [HarmonyPrefix]
-        static void SetMicActivePrefix(ref bool active)
+        static void SetMicActivePrefix(ref bool __0)
         {
             if (Patches.IsForceMuted && !Patches.IsMuffled)
             {
-                active = false;
+                __0 = true;
 
                 if (DateTime.Now.Subtract(Patches.TimeSinceLastUnmute).Seconds >= 20)
                 {
@@ -353,22 +325,20 @@ namespace TotallyWholesome
             }
         }
     }
-    
-    [HarmonyPatch(typeof(BetterBetterCharacterController))]
-    class BBCCPatches
+
+    [HarmonyPatch(typeof(GarrisonConnection))]
+    class PreJoinPatch
     {
-        [HarmonyPostfix]
-        [HarmonyPatch(nameof(BetterBetterCharacterController.UpdateAvatarHeight), typeof(float))]
-        static void UpdateHeightPostfix(float newHeight)
+        [HarmonyPrefix]
+        [HarmonyPatch(nameof(GarrisonConnection.Connect))]
+        static void PreConnectPatch()
         {
-            try
-            {
-                Patches.OnAvatarHeightUpdate?.Invoke(newHeight);
-            }
-            catch (Exception e)
-            {
-                Con.Error(e);
-            }
+            if (!Instances.TryGetJoinInstanceDetails(Instances.RequestedInstance, out var details))
+                return;
+            
+            Con.Debug($"Got instance details before join, {details.InstanceSettingPrivacy} | {details.Name}");
+            
+            Patches.OnPreConnectInstanceDetails?.Invoke(details);
         }
     }
 
@@ -382,20 +352,6 @@ namespace TotallyWholesome
             try
             {
                 Patches.OnLocalAvatarReady?.Invoke();
-            }
-            catch (Exception e)
-            {
-                Con.Error(e);
-            }
-        }
-
-        [HarmonyPostfix]
-        [HarmonyPatch(nameof(BodySystem.Calibrate))]
-        static void CalibratePostfix()
-        {
-            try
-            {
-                Patches.OnCalibrate?.Invoke();
             }
             catch (Exception e)
             {

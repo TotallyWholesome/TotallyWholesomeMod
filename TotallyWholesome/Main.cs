@@ -7,13 +7,11 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using ABI_RC.Core.InteractionSystem;
-using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
-using ABI_RC.Core.Util.AssetFiltering;
+using ABI_RC.Core.Util.ContentFiltering;
 using ABI_RC.Systems.GameEventSystem;
 using ABI_RC.Systems.UI.UILib;
 using MelonLoader;
-using Semver;
 using TotallyWholesome.Managers;
 using TotallyWholesome.Managers.Lead.LeadComponents;
 using TotallyWholesome.Managers.Shockers;
@@ -29,8 +27,8 @@ namespace TotallyWholesome
         public const string Name = "TotallyWholesome";
         public const string Author = "Totally Wholesome Team";
         public const string Company = "TotallyWholesome";
-        public const string AssemblyVersion = "3.6.25";
-        public const string TWVersion = "3.6.25";
+        public const string AssemblyVersion = "3.6.26";
+        public const string TWVersion = "3.6.26";
         public const string DownloadLink = "https://totallywholeso.me/";
     }
 
@@ -123,7 +121,7 @@ namespace TotallyWholesome
             Con.Msg("Attempting auth with TWNet...");
 
             //Add CustomLeashMatConfig to avatar whitelist
-            SharedFilter.AvatarWhitelist.Add(typeof(CustomLeashMatConfig));
+            ContentProfiles.Allow(typeof(CustomLeashMatConfig), AllowedIn.Avatars);
 
             if (Configuration.JSONConfig.AcceptedTOS >= CurrentTOSLevel)
             {

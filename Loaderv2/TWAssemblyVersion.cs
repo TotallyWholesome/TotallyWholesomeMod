@@ -20,7 +20,7 @@ public class TWAssemblyVersion
 
     public string ExpectedCVRVersion
     {
-        get => MinVer.ToString();
+        get => MinVer?.ToString();
         set
         {
             if (!SemVersion.TryParse(value, out MinVer))
@@ -30,7 +30,7 @@ public class TWAssemblyVersion
 
     public string MaxCVRVersion
     {
-        get => _wildcardMax ? "*" : MaxVer.ToString();
+        get => _wildcardMax ? "*" : MaxVer?.ToString();
         set
         {
             if (value == "*")
@@ -39,6 +39,7 @@ public class TWAssemblyVersion
                 return;
             }
 
+            _wildcardMax = false;
             if (!SemVersion.TryParse(value, out MaxVer))
                 _invalidVersion = true;
         }
@@ -51,16 +52,20 @@ public class TWAssemblyVersion
 
     public bool IsMinCompatible(SemVersion version)
     {
-        if (_invalidVersion)
+        if (_invalidVersion || MinVer == null)
             return false;
-        return SemVersion.Compare(version, MinVer) <= 0;
+        return SemVersion.Compare(version, MinVer) >= 0;
     }
     
     public bool IsMaxCompatible(SemVersion version)
     {
         if (_invalidVersion)
             return false;
-        return SemVersion.Compare(version, MaxVer) >= 0;
+        if (_wildcardMax)
+            return true;
+        if (MaxVer == null)
+            return false;
+        return SemVersion.Compare(version, MaxVer) <= 0;
     }
 
     public override string ToString()

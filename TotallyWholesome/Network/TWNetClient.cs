@@ -5,24 +5,18 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using ABI_RC.Core.InteractionSystem;
-using ABI_RC.Core.Networking;
 using ABI_RC.Core.Networking.API;
-using ABI_RC.Core.Networking.API.Responses;
 using ABI_RC.Core.Networking.API.UserWebsocket;
 using ABI_RC.Core.Networking.IO.Instancing;
 using ABI_RC.Core.Networking.IO.Social;
 using ABI_RC.Core.Player;
 using ABI_RC.Core.Savior;
 using ABI_RC.Core.UI;
-using ABI_RC.Systems.UI.UILib;
-using cohtml;
 using MelonLoader;
 using MessagePack;
 using TotallyWholesome.Managers;
 using TotallyWholesome.Managers.Lead;
 using TotallyWholesome.Managers.TWUI;
-using TotallyWholesome.Managers.TWUI.Pages;
 using TotallyWholesome.Notification;
 using TotallyWholesome.Utils;
 using TWNetCommon;
@@ -75,15 +69,13 @@ namespace TotallyWholesome.Network
 
             Listener = new TWNetListener();
             _framer.MessageReceived += FramerReceivedData;
-
-            Patches.EarlyWorldJoin += OnEarlyWorldJoin;
-            Patches.OnGameNetworkConnected += OnEarlyWorldJoin;
+            
+            Patches.OnGameNetworkConnected += OnInstanceConnected;
             OnTWNetAuthenticated += OnAuthWorldCheck;
             Patches.OnWorldLeave += AbortInstanceChange;
             Patches.OnWorldLeave += OnGameNetworkDisconnected;
             Patches.UserJoin += OnUserJoinPhoton;
             Patches.OnChangingInstance += AbortInstanceChange;
-            Patches.OnWorldJoin += MoveWaitingForGSToQueue;
             Disconnected += OnDisconnected;
         }
 
@@ -255,14 +247,12 @@ namespace TotallyWholesome.Network
             if (!ConfigManager.Instance.IsActive(AccessType.FollowMasterWorldChange, LeadManager.Instance.MasterId)) return;
             
             TargetInstanceID = worldID;
+
+            var result = await Instances.GetInstanceDetailsAsync(worldID);
             
-            var result = await ApiConnection.MakeRequest<InstanceDetailsResponse>(ApiConnection.ApiOperation.InstanceDetail, new
+            if(!result.IsSuccessStatusCode)
             {
-                instanceID = worldID
-            });
-            
-            if(result.Data == null)
-            {
+                //We got no details, cannot directly join
                 if (LeadManager.Instance.LastMasterPairKey == null) return;
                 
                 var response = new InstanceFollowResponse()
@@ -310,16 +300,16 @@ namespace TotallyWholesome.Network
 
             _waitingForGSConnection.Add(() =>
             {
-                if (LeadManager.Instance.LastFollowerPairKeys.Contains(packet.Key) && Friends.FriendsWith(packet.UserID))
+                if (!Friends.FriendsWith(packet.UserID))
+                    return;
+                
+                if (LeadManager.Instance.LastFollowerPairKeys.Contains(packet.Key))
                 {
-                    if (Instances.CurrentInstancePrivacyType == Instances.InstancePrivacyType.EveryoneCanInvite)
+                    ApiConnection.SendWebSocketRequest(RequestType.InviteSend, new
                     {
-                        ApiConnection.SendWebSocketRequest(RequestType.InviteSend, new
-                        {
-                            id = packet.UserID
-                        });
-                        return;
-                    }
+                        id = packet.UserID
+                    });
+                    return;
                 }
 
                 if (DateTime.Now.Subtract(_lastPetFollowFail).TotalSeconds <= 30) return;
@@ -330,17 +320,12 @@ namespace TotallyWholesome.Network
             });
 
             if (_connectedToGS)
-                MoveWaitingForGSToQueue();
-        }
-        
-        private void MoveWaitingForGSToQueue()
-        {
-            MelonCoroutines.Start(WaitForSecondBeforeFiringInvites());
+                MelonCoroutines.Start(WaitForSecondBeforeFiringInvites());
         }
 
         private IEnumerator WaitForSecondBeforeFiringInvites()
         {
-            yield return new WaitForSeconds(2);
+            yield return new WaitForSeconds(5);
             
             foreach(var action in _waitingForGSConnection)
                 Main.Instance.MainThreadQueue.Enqueue(action);
@@ -424,9 +409,9 @@ namespace TotallyWholesome.Network
             TwTask.Run(SendAsync(userJoin, TWNetMessageType.UserJoin));
         }
 
-        private void OnEarlyWorldJoin()
+        private void OnInstanceConnected()
         {
-            if (string.IsNullOrWhiteSpace(Instances.RequestedInstance))
+            if (string.IsNullOrWhiteSpace(Instances.CurrentInstanceId))
                 return;
 
             if (_connectedToGS)
@@ -439,11 +424,11 @@ namespace TotallyWholesome.Network
 
             LastWorldJoinMessage = new InstanceInfo
             {
-                InstanceHash = TWUtils.CreateMD5(Instances.RequestedInstance)
+                InstanceHash = TWUtils.CreateMD5(Instances.CurrentInstanceId)
             };
 
             if (ConfigManager.Instance.IsActive(AccessType.AllowPetWorldChangeFollow, LeadManager.Instance.MasterId))
-                LastWorldJoinMessage.FullInstanceID = Instances.RequestedInstance;
+                LastWorldJoinMessage.FullInstanceID = Instances.CurrentInstanceId;
 
             if (!IsTWNetConnected()) return;
 

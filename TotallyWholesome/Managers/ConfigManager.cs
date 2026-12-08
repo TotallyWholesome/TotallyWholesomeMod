@@ -1,15 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using ABI_RC.Core.Base;
+using ABI_RC.Systems.Communications;
 using ABI_RC.Systems.UI.UILib;
 using ABI_RC.Systems.UI.UILib.UIObjects.Components;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using TotallyWholesome.Managers.Lead;
 using TotallyWholesome.Managers.PlayerRestrictions;
-using TotallyWholesome.Managers.Shockers;
-using TotallyWholesome.Managers.Shockers.PiShock;
 using TotallyWholesome.Managers.Status;
 using TotallyWholesome.Managers.TWUI;
 using TotallyWholesome.Network;
@@ -42,28 +40,53 @@ namespace TotallyWholesome.Managers
             }
             File.Delete("UserData/TotallyWholesome/GlobalPermissions.json");
             File.Delete("UserData/TotallyWholesome/UserPermissions.json");
+            
+            _globalEntries = new Dictionary<AccessType, bool>();
+            _userEntries = new Dictionary<string, List<AccessType>>();
 
             try
             {
-                _globalEntries = File.Exists(_settingsPathGlobal) ? JsonConvert.DeserializeObject<Dictionary<AccessType, bool>>(File.ReadAllText(_settingsPathGlobal)) : new Dictionary<AccessType, bool>();
+                var globalEntries = File.Exists(_settingsPathGlobal) ? JsonConvert.DeserializeObject<Dictionary<string, bool>>(File.ReadAllText(_settingsPathGlobal)) : new Dictionary<string, bool>();
+                foreach (var entry in globalEntries)
+                {
+                    if (!Enum.IsDefined(typeof(AccessType), entry.Key))
+                    {
+                        Con.Warn($"Unknown global permission for {entry.Key} was skipped");
+                        continue;
+                    }
+
+                    _globalEntries.Add(Enum.Parse<AccessType>(entry.Key), entry.Value);
+                }
             }
             catch (Exception e)
             {
-                _globalEntries = new Dictionary<AccessType, bool>();
                 Con.Msg("An error occured while loading global settings! File reset!");
                 Con.Error(e.Message); }
             try
             {
-                _userEntries = File.Exists(_settingsPathUser) ? JsonConvert.DeserializeObject<Dictionary<string, List<AccessType>>>(File.ReadAllText(_settingsPathUser), new JsonSerializerSettings() { Converters = new List<JsonConverter>() { new StringEnumConverter() } }) : new Dictionary<string, List<AccessType>>();
+                var userEntries = File.Exists(_settingsPathUser) ? JsonConvert.DeserializeObject<Dictionary<string, List<string>>>(File.ReadAllText(_settingsPathUser), new JsonSerializerSettings() { Converters = new List<JsonConverter>() { new StringEnumConverter() } }) : new Dictionary<string, List<string>>();
+                
+                foreach (var entry in userEntries)
+                {
+                    var userPermissions = new List<AccessType>();
+                    foreach (var accessType in entry.Value)
+                    {
+                        if (!Enum.IsDefined(typeof(AccessType), accessType))
+                        {
+                            Con.Warn($"Unknown user permission for {accessType} was skipped");
+                            continue;
+                        }
+
+                        userPermissions.Add(Enum.Parse<AccessType>(accessType));
+                    }
+                    _userEntries.Add(entry.Key, userPermissions);
+                }
             }
             catch (Exception e)
             {
-                _userEntries = new Dictionary<string, List<AccessType>>();
                 Con.Msg("An error occured while loading user settings! File reset!");
                 Con.Error(e.Message);
             }
-            _globalEntries ??= new Dictionary<AccessType, bool>();
-            _userEntries ??= new Dictionary<string, List<AccessType>>();
 
             _accessTypeFeatureMap = new Dictionary<AccessType, NetworkedFeature>();
 
@@ -219,7 +242,7 @@ namespace TotallyWholesome.Managers
                     break;
                 case AccessType.EnableMuffledMode:
                     if (!value)
-                        AudioManagement.SetMicrophoneActive(false);
+                        Comms_Manager.IsMicMuted = true;
                     break;
                 case AccessType.UseOldHudMessage:
                     NotificationSystem.UseCVRNotificationSystem = value;
